@@ -65,9 +65,11 @@ jobs:
           profile: pixel_2
           disable-animations: true
           script: |
-            ./gradlew connectedDebugAndroidTest --stacktrace
+            ./gradlew connectedDebugAndroidTest -Pandroid.injected.androidTest.leaveApksInstalledAfterRun=true --stacktrace
             mkdir -p screenshots
-            adb pull /sdcard/Android/data/com.phocorin.workouttimer/files/. screenshots/ || true
+            adb pull /sdcard/Android/data/com.phocorin.workouttimer/files/. screenshots/
+            test -s screenshots/runner-dark.png
+            test -s screenshots/runner-light.png
       - uses: actions/upload-artifact@v4
         if: always()
         with:
