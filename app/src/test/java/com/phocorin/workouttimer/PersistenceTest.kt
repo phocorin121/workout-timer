@@ -49,6 +49,18 @@ class PersistenceTest {
         android.provider.Settings.Global.putInt(context.contentResolver,"boot_count",8)
         assertNull(SessionCheckpoint(context).load())
     }
+    @Test fun pendingCompletionSurvivesAndDoesNotClearNewSession() {
+        android.provider.Settings.Global.putInt(context.contentResolver,"boot_count",7)
+        val store=SessionCheckpoint(context)
+        val record=WorkoutRecord("queued","HIIT","hiit","2026-11-05",true,320,8,1)
+        store.enqueue(record)
+        val next=Session(TimerConfig(),deadline=9999,leftMs=8888)
+        store.save(next)
+        assertEquals(record,SessionCheckpoint(context).pending().single())
+        store.acknowledge(record.token)
+        assertTrue(store.pending().isEmpty())
+        assertEquals(next,store.load())
+    }
     @Test fun notificationHasSilentChannelImmutableControlsAndPauseResumeLabels() {
         TimerNotifications.createChannel(context)
         val manager=context.getSystemService(NotificationManager::class.java)

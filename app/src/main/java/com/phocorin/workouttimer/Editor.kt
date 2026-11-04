@@ -14,15 +14,16 @@ fun Editor(initial: TimerConfig,en: Boolean,onBack:()->Unit,onSave:(TimerConfig)
     fun tr(ja: String, english: String)=if(en) english else ja
     var name by rememberSaveable(initial.id) { mutableStateOf(initial.name) }
     var category by rememberSaveable(initial.id) { mutableStateOf(initial.category) }
-    val values=remember(initial.id) { mutableStateListOf(initial.prep.toString(),initial.work.toString(),initial.rest.toString(),
-        initial.cycleRest.toString(),initial.rounds.toString(),initial.cycles.toString()) }
+    var fields by rememberSaveable(initial.id) { mutableStateOf(listOf(initial.prep.toString(),initial.work.toString(),initial.rest.toString(),
+        initial.cycleRest.toString(),initial.rounds.toString(),initial.cycles.toString())) }
+    val values=fields
     val ranges=listOf(0..300,1..3600,0..1800,0..1800,1..100,1..50)
     val labels=listOf(tr("準備（秒）","Preparation (s)"),tr("運動（秒）","Workout (s)"),tr("休憩（秒）","Rest (s)"),
         tr("サイクル間休憩（秒）","Cycle break (s)"),tr("ラウンド数","Rounds"),tr("サイクル数","Cycles"))
     var submitted by remember { mutableStateOf(false) }
     fun config(): TimerConfig? {
         val numbers=values.map { it.toIntOrNull() }
-        if(numbers.indices.any { numbers[it]==null || numbers[it] !in ranges[it] }) return null
+        if(numbers.indices.any { numbers[it]==null || (numbers[it] ?: -1) !in ranges[it] }) return null
         return initial.copy(name=name.trim().ifEmpty { "My Workout" },category=category,
             prep=numbers[0]!!,work=numbers[1]!!,rest=numbers[2]!!,cycleRest=numbers[3]!!,rounds=numbers[4]!!,cycles=numbers[5]!!)
     }
@@ -31,7 +32,7 @@ fun Editor(initial: TimerConfig,en: Boolean,onBack:()->Unit,onSave:(TimerConfig)
     Choice(tr("トレーニングの種類","Category"),category,categories.map { it to categoryName(it,en) }) { category=it }
     values.indices.forEach { i ->
         val valid=values[i].toIntOrNull()?.let { it in ranges[i] }==true
-        OutlinedTextField(values[i],{values[i]=it.take(6)},Modifier.fillMaxWidth(),
+        OutlinedTextField(values[i],{ text -> fields=fields.toMutableList().also { it[i]=text.take(6) } },Modifier.fillMaxWidth(),
             label={Txt(labels[i])},keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number),
             singleLine=true,isError=submitted && !valid,
             supportingText={Txt("${ranges[i].first}–${ranges[i].last}",size=13)})

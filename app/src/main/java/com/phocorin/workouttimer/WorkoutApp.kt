@@ -91,8 +91,11 @@ class TimerController(private val app: WorkoutApp) {
         state.value=null
         val s=result.session
         // Unique token + IGNORE makes a retried completion idempotent.
-        checkpoint.enqueue(WorkoutRecord(s.token,s.config.name,s.config.category,LocalDate.now().toString(),
-            result.completed,((System.currentTimeMillis()-s.startedAt)/1000).coerceAtLeast(0),
+        val finishedAt=System.currentTimeMillis() - if(result.completed)
+            (SystemClock.elapsedRealtime()-s.deadline).coerceAtLeast(0) else 0
+        val date=java.time.Instant.ofEpochMilli(finishedAt).atZone(java.time.ZoneId.systemDefault()).toLocalDate()
+        checkpoint.enqueue(WorkoutRecord(s.token,s.config.name,s.config.category,date.toString(),
+            result.completed,((finishedAt-s.startedAt)/1000).coerceAtLeast(0),
             if(result.completed) s.config.rounds else s.segment.round,
             if(result.completed) s.config.cycles else s.segment.cycle))
         persistPending()

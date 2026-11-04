@@ -83,10 +83,14 @@ fun WorkoutScreen(app: WorkoutApp) {
     val history by app.history.collectAsStateWithLifecycle()
     val completed by app.controller.completed.collectAsStateWithLifecycle()
     val error by app.error.collectAsStateWithLifecycle()
+    val scroll=rememberScrollState()
     val en=settings.english
     fun tr(ja: String, english: String)=if(en) english else ja
     var tab by rememberSaveable { mutableStateOf("timer") }
-    var editor by remember { mutableStateOf<TimerConfig?>(null) }
+    var editor by rememberSaveable(stateSaver=androidx.compose.runtime.saveable.Saver<TimerConfig?,String>(
+        save={ it?.json()?.toString() ?: "" },restore={ if(it.isEmpty()) null else configFrom(JSONObject(it)) })) {
+        mutableStateOf<TimerConfig?>(null)
+    }
     var confirm by remember { mutableStateOf<Pair<String,()->Unit>?>(null) }
     var confirmLabel by remember { mutableStateOf("") }
     var notificationDenied by remember { mutableStateOf(false) }
@@ -106,6 +110,7 @@ fun WorkoutScreen(app: WorkoutApp) {
             confirm=tr("現在のタイマーを終了して開始しますか？","End the current timer and start this one?") to { app.controller.end(); launch() }
         } else launch()
     }
+    LaunchedEffect(tab,editor?.id) { scroll.scrollTo(0) }
     BackHandler(tab!="timer" || editor!=null) { editor=null; tab="timer" }
     LaunchedEffect(completed) { if(completed) { tab="calendar"; editor=null } }
     WorkoutTheme(settings.light) {
@@ -115,7 +120,7 @@ fun WorkoutScreen(app: WorkoutApp) {
                 Action(tr("カレンダー","Calendar"),secondary=tab!="calendar") { tab="calendar"; editor=null }
             }
         }) { padding ->
-            Column(Modifier.padding(padding).fillMaxSize().verticalScroll(rememberScrollState()).padding(18.dp),
+            Column(Modifier.padding(padding).fillMaxSize().verticalScroll(scroll).padding(18.dp),
                 verticalArrangement=Arrangement.spacedBy(14.dp),horizontalAlignment=Alignment.CenterHorizontally) {
                 Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.SpaceBetween) {
                     Txt("Workout Timer",size=24,bold=true)
