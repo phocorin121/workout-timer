@@ -73,6 +73,19 @@ class TimerEngineTest {
         now=1000; copy.tick()
         assertEquals(9000,copy.session!!.leftMs)
     }
+    @Test fun totalRemainingTracksTransitionsAndPause() {
+        val e=engine()
+        val c=TimerConfig(prep=2,work=5,rest=3,rounds=2,cycles=2,cycleRest=7)
+        e.start(c)
+        assertEquals(c.totalSeconds()*1000L,e.session!!.remainingMs)
+        now=1000; e.tick()
+        assertEquals(c.totalSeconds()*1000L-1000,e.session!!.remainingMs)
+        e.skip()
+        assertEquals(c.totalSeconds()*1000L-2000,e.session!!.remainingMs)
+        e.pause(); val left=e.session!!.remainingMs
+        now+=50000; e.tick()
+        assertEquals(left,e.session!!.remainingMs)
+    }
     @Test fun invalidRangesRejected() {
         listOf(TimerConfig(prep=301),TimerConfig(work=0),TimerConfig(rest=-1),TimerConfig(cycleRest=1801),
             TimerConfig(rounds=101),TimerConfig(cycles=51)).forEach {

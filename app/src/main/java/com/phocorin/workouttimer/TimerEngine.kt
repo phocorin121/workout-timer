@@ -14,9 +14,10 @@ data class TimerConfig(
     fun valid() = prep in 0..300 && work in 1..3600 && rest in 0..1800 &&
         cycleRest in 0..1800 && rounds in 1..100 && cycles in 1..50 &&
         category in categories
-    fun segments(): List<Segment> {
+    fun segments(): List<Segment> = plan
+    private val plan: List<Segment> by lazy {
         require(valid())
-        return buildList {
+        buildList {
             if (prep > 0) add(Segment(Phase.PREP, prep, 1, 1))
             for (c in 1..cycles) {
                 for (r in 1..rounds) {
@@ -27,6 +28,13 @@ data class TimerConfig(
             }
         }
     }
+    private val suffixMs: LongArray by lazy {
+        val steps=segments()
+        LongArray(steps.size+1).also { result ->
+            for(i in steps.indices.reversed()) result[i]=result[i+1]+steps[i].seconds*1000L
+        }
+    }
+    fun remainingAfter(index: Int): Long = suffixMs[index+1]
     fun totalSeconds(): Int = prep + cycles * (rounds * work + (rounds - 1) * rest) + (cycles - 1) * cycleRest
 }
 val categories = listOf("hiit", "strength", "stretch", "tabata", "other")
@@ -45,7 +53,7 @@ data class Session(
 ) {
     val segments get() = config.segments()
     val segment get() = segments[index]
-    val remainingMs get() = leftMs + segments.drop(index + 1).sumOf { it.seconds.toLong() * 1000 }
+    val remainingMs get() = leftMs + config.remainingAfter(index)
 }
 data class Finish(val session: Session, val completed: Boolean)
 

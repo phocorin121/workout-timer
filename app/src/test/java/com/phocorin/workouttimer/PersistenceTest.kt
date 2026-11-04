@@ -32,6 +32,7 @@ class PersistenceTest {
         db.dao().delete(config.id)
         assertTrue(db.dao().timers().first().isEmpty())
         db.close(); context.deleteDatabase(name)
+        Unit
     }
     @Test fun settingsPersistAllAudioAndAppearanceOptions()=runBlocking {
         val repo=SettingsRepository(context)

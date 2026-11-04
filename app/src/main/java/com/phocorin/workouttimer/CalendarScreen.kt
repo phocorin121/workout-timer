@@ -56,7 +56,7 @@ fun CalendarScreen(history: List<WorkoutRecord>,en: Boolean) {
                         .background(if(selected==date) MaterialTheme.colorScheme.surfaceVariant else MaterialTheme.colorScheme.background)
                         .border(1.dp,border,RoundedCornerShape(10.dp))
                         .clickable { selected=date }
-                        .semantics { contentDescription="$date ${entries.size} "+tr("回完了","completed") },
+                        .semantics { contentDescription="$date ${entries.size} "+tr("回完了","completed")+" "+cats.joinToString { categoryName(it,en) } },
                         horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.Center) {
                         Txt(day.toString())
                         Row(horizontalArrangement=Arrangement.spacedBy(2.dp)) {

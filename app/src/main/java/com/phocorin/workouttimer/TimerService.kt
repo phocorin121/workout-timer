@@ -2,6 +2,9 @@ package com.phocorin.workouttimer
 
 import android.annotation.SuppressLint
 import android.app.*
+import android.Manifest
+import android.content.pm.PackageManager
+import androidx.core.content.ContextCompat
 import android.content.*
 import android.os.*
 import androidx.core.app.NotificationCompat
@@ -45,7 +48,8 @@ class TimerService : Service() {
                 if(s==null) { stopSelf(); break }
                 updateWakeLock(!s.paused)
                 val key="${s.index}:${s.paused}:${s.leftMs/1000}:${app.settings.value.english}"
-                if(key!=lastNotification) {
+                if(key!=lastNotification && (Build.VERSION.SDK_INT<33 ||
+                    ContextCompat.checkSelfPermission(this@TimerService,Manifest.permission.POST_NOTIFICATIONS)==PackageManager.PERMISSION_GRANTED)) {
                     getSystemService(NotificationManager::class.java).notify(TimerNotifications.ID,
                         TimerNotifications.build(this@TimerService,s,app.settings.value.english))
                     lastNotification=key
