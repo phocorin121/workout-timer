@@ -24,7 +24,7 @@ fun Editor(initial: TimerConfig,en: Boolean,onBack:()->Unit,onSave:(TimerConfig)
     fun config(): TimerConfig? {
         val numbers=values.map { it.toIntOrNull() }
         if(numbers.indices.any { numbers[it]==null || (numbers[it] ?: -1) !in ranges[it] }) return null
-        return initial.copy(name=name.trim().ifEmpty { "My Workout" },category=category,
+        return initial.copy(name=name.trim().ifEmpty { tr("マイワークアウト","My Workout") },category=category,
             prep=numbers[0]!!,work=numbers[1]!!,rest=numbers[2]!!,cycleRest=numbers[3]!!,rounds=numbers[4]!!,cycles=numbers[5]!!)
     }
     Txt(tr("タイマーを作成・編集","Create / edit timer"),bold=true,size=20)

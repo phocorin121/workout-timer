@@ -28,6 +28,11 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.launch
 import org.json.JSONObject
@@ -75,6 +80,11 @@ class MainActivity : ComponentActivity() {
         setContent { WorkoutScreen(app) }
     }
 }
+val timerConfigSaver=androidx.compose.runtime.saveable.Saver<TimerConfig?,String>(
+    save={ it?.json()?.toString() ?: "" },
+    restore={ if(it.isEmpty()) null else configFrom(JSONObject(it)) })
+
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun WorkoutScreen(app: WorkoutApp) {
     val settings by app.settings.collectAsStateWithLifecycle()
@@ -87,19 +97,19 @@ fun WorkoutScreen(app: WorkoutApp) {
     val en=settings.english
     fun tr(ja: String, english: String)=if(en) english else ja
     var tab by rememberSaveable { mutableStateOf("timer") }
-    var editor by rememberSaveable(stateSaver=androidx.compose.runtime.saveable.Saver<TimerConfig?,String>(
-        save={ it?.json()?.toString() ?: "" },restore={ if(it.isEmpty()) null else configFrom(JSONObject(it)) })) {
+    var editor by rememberSaveable(stateSaver=timerConfigSaver) {
         mutableStateOf<TimerConfig?>(null)
     }
     var confirm by remember { mutableStateOf<Pair<String,()->Unit>?>(null) }
     var confirmLabel by remember { mutableStateOf("") }
     var notificationDenied by remember { mutableStateOf(false) }
-    var pendingStart by remember { mutableStateOf<TimerConfig?>(null) }
+    var pendingStart by rememberSaveable(stateSaver=timerConfigSaver) { mutableStateOf<TimerConfig?>(null) }
     val notificationPermission=rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         notificationDenied=!granted
         pendingStart?.let { app.controller.start(it) }; pendingStart=null; tab="timer"; editor=null
     }
     fun start(config: TimerConfig) {
+        if(pendingStart!=null) return
         val launch: () -> Unit = {
             if(Build.VERSION.SDK_INT>=33 && ContextCompat.checkSelfPermission(app,Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED) {
                 pendingStart=config; notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
@@ -120,11 +130,11 @@ fun WorkoutScreen(app: WorkoutApp) {
                 Action(tr("カレンダー","Calendar"),secondary=tab!="calendar") { tab="calendar"; editor=null }
             }
         }) { padding ->
-            Column(Modifier.padding(padding).fillMaxSize().verticalScroll(scroll).padding(18.dp),
+            Column(Modifier.padding(padding).fillMaxSize().imePadding().verticalScroll(scroll).padding(18.dp),
                 verticalArrangement=Arrangement.spacedBy(14.dp),horizontalAlignment=Alignment.CenterHorizontally) {
                 Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.SpaceBetween) {
-                    Txt("Workout Timer",size=24,bold=true)
-                    Action("⚙",secondary=true) { tab="settings"; editor=null }
+                    Txt("Workout Timer",Modifier.weight(1f),size=24,bold=true)
+                    Action("⚙",Modifier.semantics { contentDescription=tr("設定","Settings") },secondary=true) { tab="settings"; editor=null }
                 }
                 if(notificationDenied) Txt(tr("通知はオフです。設定から許可すると操作通知を表示できます。","Notifications are off. Enable them in Android settings for timer controls."),size=14)
                 when {
@@ -143,7 +153,7 @@ fun WorkoutScreen(app: WorkoutApp) {
                         Txt(tr("準備 10秒 ・ 休憩 10秒","10 s preparation · 10 s rest"))
                         Txt(tr("8 ラウンド ・ 1 サイクル","8 rounds · 1 cycle"))
                         Action(tr("▶ スタート","▶ START"),Modifier.fillMaxWidth().heightIn(min=64.dp).testTag("start")) { start(TimerConfig(name=tr("クイックタイマー","Quick Timer"))) }
-                        Action(tr("＋ 新しいタイマーを作成","+ Create timer"),secondary=true) { editor=TimerConfig(category="strength") }
+                        Action(tr("＋ 新しいタイマーを作成","+ Create timer"),secondary=true) { editor=TimerConfig(name=tr("マイワークアウト","My Workout"),category="strength") }
                         Txt(tr("プリセット","Presets"),Modifier.fillMaxWidth(),bold=true)
                         presets.forEach { preset ->
                             val t=preset.copy(name=categoryName(preset.category,en))
@@ -154,11 +164,11 @@ fun WorkoutScreen(app: WorkoutApp) {
                         saved.forEach { item ->
                             val config=configFrom(JSONObject(item.json))
                             TimerCard(config,en,{start(config)}) {
-                                Row(horizontalArrangement=Arrangement.spacedBy(4.dp)) {
+                                FlowRow(horizontalArrangement=Arrangement.spacedBy(4.dp)) {
                                     Action(tr("編集","Edit"),secondary=true) { editor=config }
                                     Action(tr("複製","Copy"),secondary=true) { app.duplicate(item) }
                                 }
-                                Row(horizontalArrangement=Arrangement.spacedBy(4.dp)) {
+                                FlowRow(horizontalArrangement=Arrangement.spacedBy(4.dp)) {
                                     Action("↑",secondary=true) { app.move(item,-1) }
                                     Action("↓",secondary=true) { app.move(item,1) }
                                     Action(tr("削除","Delete"),secondary=true) {
@@ -193,51 +203,63 @@ fun TimerCard(t: TimerConfig,en: Boolean,start: () -> Unit, extras: @Composable 
         }
     }
 }
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun Runner(s: Session,en: Boolean,pause:()->Unit,skip:()->Unit,previous:()->Unit,reset:()->Unit,end:()->Unit) {
     val p=s.segment
     val color=when(p.phase) { Phase.WORK -> if(MaterialTheme.colorScheme.background==DarkBackground) Lime else Color(0xFF286000)
         Phase.PREP -> Color(0xFFFFAE4B); else -> Color(0xFF55B6FF) }
     val phase=when(p.phase) {
-        Phase.PREP -> if(en) "GET READY" else "準備"; Phase.WORK -> "WORKOUT"
+        Phase.PREP -> if(en) "GET READY" else "準備"; Phase.WORK -> if(en) "WORKOUT" else "運動"
         Phase.REST -> if(en) "REST" else "休憩"; Phase.CYCLE_REST -> if(en) "CYCLE BREAK" else "サイクル間休憩"
     }
     Txt(s.config.name,size=20,bold=true)
     Txt(phase,bold=true,color=MaterialTheme.colorScheme.onBackground)
-    Box(Modifier.size(260.dp),contentAlignment=Alignment.Center) {
+    val measurer=rememberTextMeasurer()
+    val density=LocalDensity.current
+    BoxWithConstraints(Modifier.fillMaxWidth(),contentAlignment=Alignment.Center) {
+        val diameter=minOf(260.dp,maxWidth)
+        val available=with(density) { (diameter-24.dp).toPx() }
+        val time=formatTime(s.leftMs)
+        val timeSize=(58 downTo 18).firstOrNull { size ->
+            measurer.measure(time,TextStyle(fontSize=size.sp,fontWeight=FontWeight.Bold),
+                softWrap=false,maxLines=1).size.width<=available
+        } ?: 18
+        Box(Modifier.size(diameter),contentAlignment=Alignment.Center) {
         CircularProgressIndicator(progress={s.leftMs.toFloat()/(p.seconds*1000)},modifier=Modifier.fillMaxSize(),
             color=color,trackColor=MaterialTheme.colorScheme.surfaceVariant,strokeWidth=10.dp)
         Column(horizontalAlignment=Alignment.CenterHorizontally) {
-            Txt(formatTime(s.leftMs),Modifier.testTag("countdown"),size=58,bold=true)
+            Txt(time,Modifier.testTag("countdown"),size=timeSize,bold=true)
             Txt(if(s.paused) { if(en) "PAUSED" else "一時停止中" } else when(p.phase) {
-                Phase.WORK -> "KEEP GOING"; Phase.PREP -> "GET READY"; else -> "RECOVER"
+                Phase.WORK -> if(en) "KEEP GOING" else "その調子"; Phase.PREP -> if(en) "GET READY" else "準備してください"; else -> if(en) "RECOVER" else "呼吸を整えましょう"
             },bold=true)
         }
     }
+    }
     // Deliberately unboxed, full-opacity metadata. Never use disabled content colors.
     Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceEvenly) {
-        Metric("ROUND","${p.round} / ${s.config.rounds}","round")
-        Metric("CYCLE","${p.cycle} / ${s.config.cycles}","cycle")
+        Metric("ROUND","${p.round} / ${s.config.rounds}","round",Modifier.weight(1f))
+        Metric("CYCLE","${p.cycle} / ${s.config.cycles}","cycle",Modifier.weight(1f))
     }
     Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceEvenly) {
-        Metric(if(en) "Remaining rounds" else "残りラウンド",(s.config.rounds-p.round).toString(),"remainingRounds")
-        Metric(if(en) "Remaining cycles" else "残りサイクル",(s.config.cycles-p.cycle).toString(),"remainingCycles")
+        Metric(if(en) "Remaining rounds" else "残りラウンド",(s.config.rounds-p.round).toString(),"remainingRounds",Modifier.weight(1f))
+        Metric(if(en) "Remaining cycles" else "残りサイクル",(s.config.cycles-p.cycle).toString(),"remainingCycles",Modifier.weight(1f))
     }
     Txt((if(en) "Total remaining " else "全体残り ")+formatTime(s.remainingMs),Modifier.testTag("totalRemaining"),bold=true)
     Txt((if(en) "Progress " else "進捗 ")+((1-s.remainingMs/(s.config.totalSeconds()*1000.0))*100).toInt()+"%",bold=true)
-    Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+    FlowRow(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
         Action(if(s.paused) {if(en) "Resume" else "再開"} else {if(en) "Pause" else "一時停止"},action=pause)
         Action(if(en) "Skip ≫" else "スキップ ≫",secondary=true,action=skip)
     }
-    Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+    FlowRow(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
         Action(if(en) "≪ Previous" else "≪ 戻る",secondary=true,action=previous)
         Action(if(en) "Reset" else "リセット",secondary=true,action=reset)
         Action(if(en) "End" else "終了",secondary=true,action=end)
     }
 }
 @Composable
-fun Metric(label: String,value: String,tag: String) {
-    Column(horizontalAlignment=Alignment.CenterHorizontally,modifier=Modifier.padding(vertical=10.dp)) {
+fun Metric(label: String,value: String,tag: String,modifier: Modifier=Modifier) {
+    Column(horizontalAlignment=Alignment.CenterHorizontally,modifier=modifier.padding(vertical=10.dp)) {
         Txt(label,Modifier.testTag(tag+"Label"),size=15,bold=true)
         Txt(value,Modifier.testTag(tag),size=27,bold=true)
     }

@@ -7,6 +7,8 @@ import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
 import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -73,5 +75,31 @@ class PersistenceTest {
         assertTrue(running.actions.single().actionIntent.isImmutable)
         val paused=TimerNotifications.build(context,s.copy(paused=true),true)
         assertEquals("Resume",paused.actions.single().title)
+    }
+
+    @Test fun concurrentSettingsChangesDoNotOverwriteOtherFields()=runBlocking {
+        val repo=SettingsRepository(context)
+        repo.save(AppSettings())
+        coroutineScope {
+            launch { repo.update { it.copy(light=true) } }
+            launch { repo.update { it.copy(english=true) } }
+            launch { repo.update { it.copy(volume=.2f) } }
+            launch { repo.update { it.copy(soundSet=4) } }
+        }
+        val restored=SettingsRepository(context).settings.first()
+        assertTrue(restored.light)
+        assertTrue(restored.english)
+        assertEquals(.2f,restored.volume)
+        assertEquals(4,restored.soundSet)
+    }
+    @Test fun notificationsLocalizeAllPhases() {
+        TimerNotifications.createChannel(context)
+        val config=TimerConfig(prep=1,work=1,rest=1,rounds=2,cycles=2,cycleRest=1)
+        config.segments().forEachIndexed { index, segment ->
+            val s=Session(config,index=index,deadline=1000,leftMs=1000)
+            val ja=TimerNotifications.build(context,s,false).extras.getCharSequence("android.text").toString()
+            assertTrue(ja.startsWith(TimerNotifications.phaseLabel(segment.phase,false)))
+            assertFalse(ja.contains(segment.phase.name))
+        }
     }
 }

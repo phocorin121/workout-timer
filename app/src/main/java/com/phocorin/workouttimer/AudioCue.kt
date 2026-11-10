@@ -5,6 +5,8 @@ import android.media.AudioAttributes
 import android.media.AudioFormat
 import android.media.AudioTrack
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.speech.tts.TextToSpeech
@@ -20,12 +22,16 @@ class AudioCue(private val context: Context) {
     private var english=false
     val voices=MutableStateFlow<List<Pair<String,String>>>(emptyList())
     val voiceStatus=MutableStateFlow("")
+    val audioStatus=MutableStateFlow("")
     private var effect: Job?=null
     init {
         tts=TextToSpeech(context) { status ->
-            ready=status==TextToSpeech.SUCCESS
-            if (ready) refreshVoices(english)
-            else voiceStatus.value="音声エンジンを利用できません / TTS unavailable"
+            // OnInit can run before the constructor returns; defer until tts is assigned.
+            Handler(Looper.getMainLooper()).post {
+                ready=status==TextToSpeech.SUCCESS
+                if (ready) refreshVoices(english)
+                else voiceStatus.value="TTS_UNAVAILABLE"
+            }
         }
     }
     fun refreshVoices(english: Boolean) {
@@ -34,14 +40,14 @@ class AudioCue(private val context: Context) {
         val lang=if(english) "en" else "ja"
         voices.value=tts?.voices.orEmpty().filter { it.locale.language==lang && !it.isNetworkConnectionRequired }
             .sortedBy { it.name }.map { it.name to "${it.name} (${it.locale.displayName})" }
-        voiceStatus.value=if(voices.value.isEmpty()) "端末に対応するオフライン音声がありません / No offline voice installed" else ""
+        voiceStatus.value=if(voices.value.isEmpty()) "NO_OFFLINE_VOICE" else ""
     }
     fun speak(text: String, s: AppSettings) {
         if (!s.voice || !ready) return
         val engine=tts ?: return
         val locale=if(s.english) Locale.US else Locale.JAPAN
         if (engine.isLanguageAvailable(locale)<TextToSpeech.LANG_AVAILABLE) {
-            voiceStatus.value="音声データをインストールしてください / Install voice data"
+            voiceStatus.value="INSTALL_VOICE_DATA"
             return
         }
         engine.language=locale
@@ -54,6 +60,8 @@ class AudioCue(private val context: Context) {
         if (!s.sound || s.volume<=0f) return
         effect?.cancel()
         effect=scope.launch {
+            var track: AudioTrack?=null
+            try {
             val patterns=listOf(
                 listOf(880 to 90,1320 to 100), listOf(1050 to 70,1450 to 70,1750 to 100),
                 listOf(440 to 160,550 to 160), listOf(660 to 90,990 to 90,660 to 90),
@@ -77,20 +85,30 @@ class AudioCue(private val context: Context) {
                     }
                 }
             }.toShortArray()
-            val track=AudioTrack.Builder().setAudioAttributes(AudioAttributes.Builder()
+            val player=AudioTrack.Builder().setAudioAttributes(AudioAttributes.Builder()
                 .setUsage(AudioAttributes.USAGE_ASSISTANCE_SONIFICATION).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build())
                 .setAudioFormat(AudioFormat.Builder().setSampleRate(sampleRate).setEncoding(AudioFormat.ENCODING_PCM_16BIT)
                     .setChannelMask(AudioFormat.CHANNEL_OUT_MONO).build())
                 .setBufferSizeInBytes(samples.size*2).setTransferMode(AudioTrack.MODE_STATIC).build()
-            try {
-                track.write(samples,0,samples.size); track.play()
-                delay(samples.size*1000L/sampleRate+30)
-            } finally { track.stop(); track.release() }
+            track=player
+            player.write(samples,0,samples.size); player.play()
+            audioStatus.value=""
+            delay(samples.size*1000L/sampleRate+30)
+            } catch(e: CancellationException) { throw e
+            } catch(e: RuntimeException) {
+                audioStatus.value="PLAYBACK_FAILED"
+            } finally {
+                track?.let { player ->
+                    try { player.stop() } catch(_: RuntimeException) { }
+                    finally { player.release() }
+                }
+            }
         }
     }
     fun vibrate(s: AppSettings) {
         if(s.vibration) (context.getSystemService(Context.VIBRATOR_SERVICE) as Vibrator)
             .vibrate(VibrationEffect.createWaveform(longArrayOf(0,100,50,100),-1))
     }
-    fun close() { effect?.cancel(); scope.cancel(); tts?.stop(); tts?.shutdown() }
+    fun stop() { effect?.cancel(); tts?.stop() }
+    fun close() { stop(); scope.cancel(); tts?.shutdown() }
 }

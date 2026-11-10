@@ -58,6 +58,9 @@ class SettingsRepository(context: Context) {
     private val key=stringPreferencesKey("settings")
     val settings = store.data.map { AppSettings.from(it[key] ?: "{}") }
     suspend fun save(settings: AppSettings) { store.edit { it[key]=settings.json().toString() } }
+    suspend fun update(change: (AppSettings) -> AppSettings) {
+        store.edit { prefs -> prefs[key]=change(AppSettings.from(prefs[key] ?: "{}")).json().toString() }
+    }
 }
 
 /** A small synchronous checkpoint preserves the monotonic deadline through process recreation.

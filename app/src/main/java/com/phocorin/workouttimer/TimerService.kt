@@ -18,6 +18,12 @@ object TimerNotifications {
         manager.createNotificationChannel(NotificationChannel(CHANNEL,"Workout timer",NotificationManager.IMPORTANCE_LOW)
             .apply { setSound(null,null); enableVibration(false) })
     }
+    fun phaseLabel(phase: Phase,english: Boolean)=when(phase) {
+        Phase.PREP -> if(english) "Get ready" else "準備"
+        Phase.WORK -> if(english) "Workout" else "運動"
+        Phase.REST -> if(english) "Rest" else "休憩"
+        Phase.CYCLE_REST -> if(english) "Cycle break" else "サイクル間休憩"
+    }
     fun build(context: Context, s: Session?, english: Boolean): Notification {
         val open=PendingIntent.getActivity(context,0,Intent(context,MainActivity::class.java),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
@@ -25,7 +31,7 @@ object TimerNotifications {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         return NotificationCompat.Builder(context,CHANNEL).setSmallIcon(R.drawable.ic_timer)
             .setContentTitle(s?.config?.name ?: "Workout Timer")
-            .setContentText(s?.let { "${it.segment.phase} ${formatTime(it.leftMs)} · ${it.segment.round}/${it.config.rounds} · ${it.segment.cycle}/${it.config.cycles}" } ?: "")
+            .setContentText(s?.let { "${phaseLabel(it.segment.phase,english)} ${formatTime(it.leftMs)} · ${it.segment.round}/${it.config.rounds} · ${it.segment.cycle}/${it.config.cycles}" } ?: "")
             .setContentIntent(open).setOnlyAlertOnce(true).setOngoing(true)
             .addAction(0,if(s?.paused==true) { if(english) "Resume" else "再開" } else { if(english) "Pause" else "一時停止" },pause)
             .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE).build()
