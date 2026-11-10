@@ -5,6 +5,7 @@ import android.content.Intent
 import android.os.SystemClock
 import androidx.core.content.ContextCompat
 import androidx.room.Room
+import androidx.room.withTransaction
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
 import java.time.LocalDate
@@ -25,19 +26,25 @@ class WorkoutApp : Application() {
         error.value="保存に失敗しました / Could not save: ${e.localizedMessage}"
     } } }
     fun save(config: TimerConfig) = task {
-        val existing=saved.value.firstOrNull { it.id==config.id }
-        database.dao().save(SavedTimer(config.id,config.json().toString(),existing?.position ?: (saved.value.maxOfOrNull { it.position } ?: -1)+1))
+        database.withTransaction {
+            val timers=database.dao().timers().first()
+            val existing=timers.firstOrNull { it.id==config.id }
+            database.dao().save(SavedTimer(config.id,config.json().toString(),
+                existing?.position ?: (timers.maxOfOrNull { it.position } ?: -1)+1))
+        }
     }
     fun duplicate(timer: SavedTimer) {
         val t=configFrom(org.json.JSONObject(timer.json))
         save(t.copy(id=UUID.randomUUID().toString(),name=t.name+if(settings.value.english) " Copy" else " コピー"))
     }
     fun move(timer: SavedTimer, delta: Int) = task {
-        val list=saved.value.toMutableList()
+        database.withTransaction {
+        val list=database.dao().timers().first().toMutableList()
         val i=list.indexOfFirst { it.id==timer.id }; val j=i+delta
         if(i>=0 && j in list.indices) {
             java.util.Collections.swap(list,i,j)
             database.dao().saveTimers(list.mapIndexed { index,t -> t.copy(position=index) })
+        }
         }
     }
 }
@@ -82,12 +89,13 @@ class TimerController(private val app: WorkoutApp) {
         }
     }
     private fun publish() { state.value=engine.session; checkpoint.save(engine.session) }
-    fun pause() { tick(); engine.pause(); publish() }
+    fun pause() { tick(); engine.pause(); if(engine.session?.paused==true) app.audio.stop(); publish() }
     fun skip() { tick(); val result=engine.skip(); if(result!=null) finish(result) else { publish(); cuePhase() } }
     fun previous() { tick(); engine.previous(); publish(); cuePhase() }
     fun reset() { engine.reset(); completed.value=false; publish(); cuePhase() }
     fun end() { engine.end()?.let { finish(it) } }
     private fun finish(result: Finish) {
+        app.audio.stop()
         state.value=null
         val s=result.session
         // Unique token + IGNORE makes a retried completion idempotent.

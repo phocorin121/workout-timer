@@ -16,6 +16,7 @@ import androidx.compose.ui.unit.dp
 import java.time.LocalDate
 import java.time.YearMonth
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun CalendarScreen(history: List<WorkoutRecord>,en: Boolean) {
     fun tr(ja: String, english: String)=if(en) english else ja
@@ -27,10 +28,10 @@ fun CalendarScreen(history: List<WorkoutRecord>,en: Boolean) {
     val dates=byDay.keys.map { LocalDate.parse(it) }.toSet()
     Txt(tr("トレーニングカレンダー","Workout calendar"),size=20,bold=true)
     Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceEvenly) {
-        Metric(tr("今月の完了回数","Monthly completions"),done.count { it.date.startsWith(monthString) }.toString(),"monthly")
-        Metric(tr("連続達成日数","Day streak"),streak(dates,LocalDate.now()).toString(),"streak")
+        Metric(tr("表示月の完了回数","Monthly completions"),done.count { it.date.startsWith(monthString) }.toString(),"monthly",Modifier.weight(1f))
+        Metric(tr("連続達成日数","Day streak"),streak(dates,LocalDate.now()).toString(),"streak",Modifier.weight(1f))
     }
-    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween,verticalAlignment=Alignment.CenterVertically) {
+    FlowRow(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween,verticalArrangement=Arrangement.spacedBy(8.dp)) {
         Action(tr("‹ 前月","‹ Previous"),secondary=true) { monthString=month.minusMonths(1).toString(); selected="" }
         Txt(if(en) month.toString() else "${month.year}年 ${month.monthValue}月",bold=true)
         Action(tr("翌月 ›","Next ›"),secondary=true) { monthString=month.plusMonths(1).toString(); selected="" }
@@ -72,7 +73,7 @@ fun CalendarScreen(history: List<WorkoutRecord>,en: Boolean) {
             Dot(category); Txt(categoryName(category,en),size=14)
         }
     }
-    Txt("※トレーニングは完了しないと丸は付きません。",size=13)
+    Txt(tr("※トレーニングは完了しないと丸は付きません。","Only completed workouts receive a calendar mark."),size=13)
     Txt(tr("終了・最終区間のスキップでは付きません。","Early exit and skipping the final interval do not earn a completion."),size=13)
     if(selected.isNotEmpty()) {
         HorizontalDivider()
